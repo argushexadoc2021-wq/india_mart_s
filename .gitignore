@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+google-service-account*.json
 
 # Python
 venv/

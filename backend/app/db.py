@@ -61,6 +61,17 @@ class ScrapeResult(Base):
     job: Mapped[ScrapeJob] = relationship(back_populates="results")
 
 
+class GoogleSheet(Base):
+    """A Google Sheet the user connected; a run can add its rows to one."""
+
+    __tablename__ = "google_sheets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100))
+    spreadsheet_id: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 def get_db():
     db = SessionLocal()
     try:

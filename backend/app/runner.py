@@ -22,11 +22,12 @@ from bs4 import BeautifulSoup
 from .contacts import (
     DIRECTORIES, DIRECTORY_MIN_LINKS, NOT_COMPANIES, _is, _is_public, _robots, host_of, phones_in_text, read_site,
 )
-from .db import ScrapeJob, ScrapeResult, SessionLocal
+from .db import GoogleSheet, ScrapeJob, ScrapeResult, SessionLocal
 from .directories import SITES as SUPPLIER_SITES
 from .directories import find_suppliers, profile_of, supplier_links
 from .google_search import google_search
 from .places import PlacesError, find_businesses
+from .sheets import SheetError, SheetWriter, sheet_url
 from .scraper import (
     AIBusyError, BlockedError, BrowserSession, ScrapeError, ai_available, extract_companies_with_ai, find_next_url, scrape,
 )
@@ -188,7 +189,7 @@ def recover() -> None:
 
 
 def start(source: str, lines: list[str], fields: list[dict], instructions: str | None, visit_companies: bool,
-          per_search: int, pages: int, render_js: bool, next_selector: str | None) -> None:
+          per_search: int, pages: int, render_js: bool, next_selector: str | None, sheet_id: int | None = None) -> None:
     sources = prepare(lines, source)
     fields = split_fields(fields)
     from_google = any(kind == "google" for kind, _ in sources)
@@ -199,17 +200,23 @@ def start(source: str, lines: list[str], fields: list[dict], instructions: str |
         if _state.get("status") == "running":
             raise RunError("A search is already running. Stop it first.")
         columns = google_columns(fields) if from_google else company_columns(fields) if companies else fields
+        search = "  |  ".join(v if k == "link" else f"{v} ({SOURCES[k]})" for k, v in sources)[:2048]
         with SessionLocal() as db:
-            job = ScrapeJob(url="  |  ".join(v if k == "link" else f"{v} ({SOURCES[k]})" for k, v in sources)[:2048], fields=columns,
-                            instructions=instructions, status="pending")
+            sheet = db.get(GoogleSheet, sheet_id) if sheet_id is not None else None
+            if sheet_id is not None and sheet is None:
+                raise RunError("That Google Sheet is no longer connected. Choose another one.")
+            job = ScrapeJob(url=search, fields=columns, instructions=instructions, status="pending")
             db.add(job)
             db.commit()
             job_id = job.id
+        writer = SheetWriter(sheet.spreadsheet_id, sheet.name, search) if sheet else None
         _stop.clear()
         _state.clear()
         _state.update(status="running", job_id=job_id, step="Starting…", sites_total=0, sites_done=0,
-                      rows=0, warnings=[], error=None, google=[])
+                      rows=0, warnings=[], error=None, google=[],
+                      sheet={"name": sheet.name, "url": sheet_url(sheet.spreadsheet_id), "rows": 0} if sheet else None)
     run = _Run(job_id, sources, fields, columns, instructions, visit_companies, per_search, pages, render_js, next_selector)
+    run.sheet = writer
     threading.Thread(target=run.main, name="scrape-run", daemon=True).start()
 
 
@@ -229,6 +236,7 @@ class _Run:
         self.ready: list[dict] = []
         self.count = 0
         self.browser: BrowserSession | None = None  # opened only when needed; must stay in this thread
+        self.sheet: SheetWriter | None = None  # the Google Sheet the rows are also added to
 
     def get_browser(self) -> BrowserSession:
         if self.browser is None:
@@ -273,6 +281,7 @@ class _Run:
             error = f"Unexpected error ({type(e).__name__}). Anything found before it is saved."
         finally:
             self.close_browser()
+            self.to_sheet([], last=True)
             self.finish(error)
 
     def finish(self, error: str | None) -> None:
@@ -305,6 +314,25 @@ class _Run:
             job.item_count = self.count
             db.commit()
         _update(rows=self.count)
+        self.to_sheet([{n: r.get(n, "") for n in names} for r in rows])
+
+    def to_sheet(self, rows: list[dict], last: bool = False) -> None:
+        """Rows are saved in the database first, so a sheet that can't be reached loses nothing."""
+        if self.sheet is None or not (rows or self.sheet.pending):
+            return
+        if last:
+            _update(step=f"Adding the rows to Google Sheet “{self.sheet.name}”…")
+        try:
+            self.sheet.add(rows, force=last)
+        except SheetError as e:
+            if last:
+                _warn(f"{len(self.sheet.pending)} rows could not be added to Google Sheet “{self.sheet.name}”: {e} "
+                      "They are saved here; export them as CSV from the table below.")
+            else:
+                _warn(f"Google Sheet “{self.sheet.name}”: {e} Trying again with the next rows.")
+        with _lock:
+            if _state.get("sheet"):
+                _state["sheet"] = {**_state["sheet"], "rows": self.sheet.sent}
 
     # ---- a page read as it is
     def read_page(self, url: str) -> None:

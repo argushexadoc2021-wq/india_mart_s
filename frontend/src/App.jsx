@@ -5,6 +5,7 @@ import RunStatus from "./components/RunStatus";
 import Results from "./components/Results";
 import BusinessResults from "./components/BusinessResults";
 import History from "./components/History";
+import Sheets from "./components/Sheets";
 
 export default function App() {
   const [health, setHealth] = useState({ ai_enabled: false, places_enabled: true, google_enabled: true });
@@ -12,6 +13,7 @@ export default function App() {
   const [run, setRun] = useState(null);
   const [job, setJob] = useState(null);
   const [jobs, setJobs] = useState([]);
+  const [sheets, setSheets] = useState([]);
   const [openId, setOpenId] = useState(null);
   const [error, setError] = useState("");
   const latest = useRef(0);
@@ -19,9 +21,11 @@ export default function App() {
   const running = run?.status === "running";
   const loadJobs = () => api.jobs().then(setJobs).catch(() => {});
   const loadRun = () => api.run().then(setRun).catch(() => {});
+  const loadSheets = () => api.sheets().then(setSheets).catch(() => {});
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => setServerDown(true));
+    loadSheets();
     // Coming back while a search is running: show it
     api
       .run()
@@ -108,6 +112,7 @@ export default function App() {
             aiEnabled={health.ai_enabled}
             placesEnabled={health.places_enabled}
             googleEnabled={health.google_enabled}
+            sheets={sheets}
           />
           {error && <div className="alert error">{error}</div>}
           {showsRun && <RunStatus run={run} onStop={() => api.stopRun().then(setRun).catch((e) => setError(e.message))} />}
@@ -115,6 +120,12 @@ export default function App() {
           {openId != null && openId === run?.job_id && run.google?.length > 0 && <BusinessResults rows={run.google} />}
         </section>
         <aside className="side-col">
+          <Sheets
+            sheets={sheets}
+            email={health.sheets_email}
+            onAdd={(payload) => api.addSheet(payload).then(loadSheets)}
+            onDelete={(id) => api.deleteSheet(id).catch((e) => setError(e.message)).then(loadSheets)}
+          />
           <History
             jobs={jobs}
             activeId={openId}

@@ -58,6 +58,11 @@ Test AI mode: `venv\Scripts\python tests\test_ai.py` (in `backend`, about 4 AI r
 | GET | `/api/jobs` | last 50 scrapes |
 | GET | `/api/jobs/{id}` | one scrape with all results |
 | DELETE | `/api/jobs/{id}` | delete a scrape |
+| GET | `/api/sheets` | connected Google Sheets |
+| POST | `/api/sheets` | connect one: `{ name, link }` |
+| DELETE | `/api/sheets/{id}` | disconnect it (the sheet itself is not changed) |
+
+`/api/run` also takes `sheet_id` to add the rows to that sheet.
 
 ## Where to look
 Choose it in the **Where to search** list and enter one search per line. A pasted link is read as a link whatever is chosen.
@@ -85,6 +90,21 @@ Google blocks scrapers with a CAPTCHA, and its own search API takes no new custo
 Each 20 companies is one billed request (Text Search Enterprise rate), with at most 60 per search. Set a quota in Google Cloud to limit spending. Google's own list is shown under the results but not saved or exportable, because Google's terms don't allow it.
 
 Test: `venv\Scripts\python tests\test_contacts.py` (in `backend`, no internet needed).
+
+## Google Sheets
+Every run is saved in the database. You can also have its rows added to a Google Sheet. Connect as many sheets as you like, give each one a name, and choose one under **Save to Google Sheet** before you start.
+
+One-time setup:
+1. In [Google Cloud Console](https://console.cloud.google.com) (the Google Maps project is fine), open **APIs & Services → Library** and enable **Google Sheets API**.
+2. Open **IAM & Admin → Service Accounts → Create service account**. Any name works and it needs no roles.
+3. Open the new account, then go to **Keys → Add key → Create new key → JSON**. A file downloads.
+4. Save that file as `backend/google-service-account.json` and restart the backend. It is in `.gitignore`, so it won't be committed.
+
+For each sheet:
+1. The **Google Sheets** panel in the app shows the service account's email. In your sheet, click **Share** and add that email as **Editor**.
+2. In the panel, type a name and paste the sheet's link, then click **Connect sheet**.
+
+Rows go to the sheet's **first tab**. The first row holds the column names, and *Scraped at* and *Search* are added to each row. A run with new fields adds its new columns at the end, so different searches can share one sheet. Rows are sent every few seconds while the run is going. If Google can't be reached, the rows are still saved in the database, and you can export them as CSV.
 
 ## JavaScript sites
 Pages are first loaded with a fast plain request. The scraper switches to a real headless Chrome (Playwright) when:

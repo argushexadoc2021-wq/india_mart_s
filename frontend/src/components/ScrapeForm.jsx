@@ -58,7 +58,7 @@ const isDirectory = (t) => /(^|\.)(indiamart|tradeindia|exportersindia|justdial|
 const isHomePage = (t) => /^(https?:\/\/)?[^/?#]+\/?$/i.test(t);
 const wantsContact = (f) => /mobile|phone|contact|whats ?app|e-?mail|gst/i.test(f.name);
 
-export default function ScrapeForm({ onSubmit, running, aiEnabled, placesEnabled, googleEnabled }) {
+export default function ScrapeForm({ onSubmit, running, aiEnabled, placesEnabled, googleEnabled, sheets = [] }) {
   const [source, setSource] = useState("maps");
   const [text, setText] = useState("");
   const [fields, setFields] = useState([emptyField()]);
@@ -70,6 +70,12 @@ export default function ScrapeForm({ onSubmit, running, aiEnabled, placesEnabled
   const [renderJs, setRenderJs] = useState(false);
   const [showSelectors, setShowSelectors] = useState(false);
   useEffect(() => setShowSelectors(!aiEnabled), [aiEnabled]);
+  const [sheetId, setSheetId] = useState(() => localStorage.getItem("sheetId") || "");
+  const sheet = sheets.find((s) => String(s.id) === sheetId);
+  const chooseSheet = (id) => {
+    setSheetId(id);
+    localStorage.setItem("sheetId", id);
+  };
 
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const links = lines.filter((l) => isLink(l) && !isGoogle(l));
@@ -105,6 +111,7 @@ export default function ScrapeForm({ onSubmit, running, aiEnabled, placesEnabled
       pages: Math.min(50, Math.max(1, Number(pages) || 1)),
       render_js: readsPage && renderJs,
       next_selector: (hasLinks && pages > 1 && nextSelector.trim()) || null,
+      sheet_id: sheet ? sheet.id : null,
     });
   }
 
@@ -253,6 +260,18 @@ export default function ScrapeForm({ onSubmit, running, aiEnabled, placesEnabled
             <span className="muted">(slower; JavaScript sites are detected automatically)</span>
           </span>
         </label>
+      )}
+
+      {sheets.length > 0 && (
+        <>
+          <label className="label" htmlFor="sheet">Save to Google Sheet</label>
+          <select id="sheet" className="input" value={sheet ? sheetId : ""} onChange={(e) => chooseSheet(e.target.value)}>
+            <option value="">Don't save to a sheet</option>
+            {sheets.map((s) => (
+              <option key={s.id} value={String(s.id)}>{s.name}</option>
+            ))}
+          </select>
+        </>
       )}
 
       {!aiEnabled && (

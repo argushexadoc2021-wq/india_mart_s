@@ -1,6 +1,7 @@
 export default function RunStatus({ run, onStop }) {
   const running = run.status === "running";
-  if (!running && !run.warnings.length && !run.error) return null;
+  const sheet = run.sheet;
+  if (!running && !run.warnings.length && !run.error && !sheet?.rows) return null;
   return (
     <div className="card" aria-live="polite">
       {running && (
@@ -12,6 +13,7 @@ export default function RunStatus({ run, onStop }) {
                 {run.step}
                 {run.sites_total > 0 && ` ${run.sites_done} of ${run.sites_total} websites`}
                 {run.rows > 0 && ` · ${run.rows} results so far`}
+                {sheet && ` · saving to “${sheet.name}”`}
               </span>
             </div>
             <button type="button" className="ghost-btn" onClick={onStop}>Stop</button>
@@ -29,6 +31,12 @@ export default function RunStatus({ run, onStop }) {
             </div>
           )}
         </>
+      )}
+      {!running && sheet?.rows > 0 && (
+        <div className="alert ok">
+          {sheet.rows} row{sheet.rows > 1 ? "s" : ""} added to Google Sheet{" "}
+          <a href={sheet.url} target="_blank" rel="noreferrer">{sheet.name}</a>
+        </div>
       )}
       {run.error && <div className="alert error">{run.error}</div>}
       {run.warnings.map((w) => (

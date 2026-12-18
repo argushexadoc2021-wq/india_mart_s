@@ -23,4 +23,7 @@ export const api = {
   jobs: () => request("/jobs"),
   job: (id) => request(`/jobs/${id}`),
   deleteJob: (id) => request(`/jobs/${id}`, { method: "DELETE" }),
+  sheets: () => request("/sheets"),
+  addSheet: (payload) => request("/sheets", { method: "POST", body: JSON.stringify(payload) }),
+  deleteSheet: (id) => request(`/sheets/${id}`, { method: "DELETE" }),
 };

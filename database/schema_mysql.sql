@@ -33,6 +33,14 @@ CREATE TABLE IF NOT EXISTS scrape_results (
     INDEX idx_results_job (job_id)
 ) ENGINE=InnoDB;
 
+-- Google Sheets connected in the UI; a run can add its rows to one
+CREATE TABLE IF NOT EXISTS google_sheets (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    name            VARCHAR(100) NOT NULL,     -- the name shown in the UI
+    spreadsheet_id  VARCHAR(100) NOT NULL,     -- from the sheet's link
+    created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 -- Useful queries ------------------------------------------------------------
 -- Latest jobs:
 --   SELECT id, url, status, item_count, created_at FROM scrape_jobs ORDER BY id DESC LIMIT 20;

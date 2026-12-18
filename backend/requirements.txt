@@ -12,3 +12,4 @@ pydantic>=2.7
 playwright>=1.45
 psycopg[binary]>=3.2
 google-genai>=1.0
+gspread>=6.1
